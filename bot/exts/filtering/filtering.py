@@ -1,3 +1,4 @@
+import asyncio
 import datetime
 import io
 import json
@@ -728,66 +729,28 @@ class Filtering(Cog):
     @filter.command(name="imagehash", aliases=("hash",))
     @app_commands.describe(image="The image to hash")
     async def f_imagehash(self, ctx: Context, image: discord.Attachment | None = None) -> None:
-        """Hash an attached image and return its normalized hexadecimal perceptual hash."""
+        """Hash attached images and return their normalized hexadecimal perceptual hashes."""
         await defer_once(ctx)
         if ctx.interaction is not None:
             # There is no invoking message to read attachments from, or a message which was replied to.
-            attachment = image if image and image.content_type and image.content_type.startswith("image") else None
-            if attachment is None:
+            attachments = [image] if image and image.content_type and image.content_type.startswith("image") else []
+            if not attachments:
                 await ctx.reply(":x: Provide an image.")
                 return
         else:
-            attachment = self._first_attached_image(ctx.message)
-            if attachment is None:
-                await ctx.reply(":x: Attach an image (or reply to a message with an image attachment).")
+            attachments = self._attached_images(ctx.message)
+            if not attachments:
+                await ctx.reply(":x: Attach one or more images (or reply to a message with image attachments).")
                 return
 
-        if attachment.size > MAX_IMAGE_HASH_SIZE:
-            await ctx.reply(":x: The image must be 5 MB or smaller.")
-            return
+        results = await asyncio.gather(*(self._hash_image_attachment(attachment) for attachment in attachments))
+        lines = [
+            self._format_image_hash_line(index, attachment.filename, image_hash, error)
+            for index, (attachment, (image_hash, error)) in enumerate(zip(attachments, results, strict=True), start=1)
+        ]
 
-        try:
-            image_hash = await get_image_hash(attachment.url)
-        except aiohttp.ClientError:
-            log.exception("Unhandled aiohttp exception while getting image hash")
-            await ctx.reply(":x: Failed to reach the image hashing service.")
-            return
-        except RhodiumAPIError as e:
-            log.exception("Rhodium API error: %s", e)
-            await ctx.reply(":x: The image hashing service returned an error.")
-            return
-        except TimeoutError:
-            log.exception("Timed out getting image hash")
-            await ctx.reply(":x: Timed out while hashing the image.")
-            return
-
-        image_hash_hex = signed_i64_to_hex(image_hash)
-        uploaded_hash = int(image_hash_hex, 16)
-        closest = self._closest_image_hash_filter(uploaded_hash)
-
-        if closest is None:
-            embed = Embed(colour=Colour.orange(), title="Rhodium Hash")
-            embed.add_field(name="hex", value=f"`{image_hash_hex}`", inline=False)
-            embed.add_field(name="closest known", value="❔ no denied `image_hash` filters found", inline=False)
-            await ctx.reply(embed=embed)
-            return
-
-        closest_filter, distance = closest
-        captured = distance <= HASH_DISTANCE_THRESHOLD
-        status_emoji = "✅" if captured else "🆕"
-        colour = Colour.green() if captured else Colour.orange()
-        embed = Embed(colour=colour, title="Rhodium Hash")
-        embed.add_field(name="hex", value=f"`{image_hash_hex}`", inline=False)
-        embed.add_field(
-            name="closest known",
-            value=(
-                f"{status_emoji} `#{closest_filter.id}` (`{closest_filter.content}`)"
-                f" - {closest_filter.description or '*No description*'}"
-                f" (distance `{distance}`)"
-            ),
-            inline=False,
-        )
-        await ctx.reply(embed=embed)
+        embed = Embed(colour=Colour.blue(), title="Rhodium Hash")
+        await LinePaginator.paginate(lines, ctx, embed, max_lines=10, max_size=2000, reply=True)
 
     @filter.command(name="match")
     @app_commands.describe(
@@ -1329,21 +1292,66 @@ class Filtering(Cog):
         return None
 
     @staticmethod
-    def _first_attached_image(message: Message) -> discord.Attachment | None:
-        """Return the first image attachment from the invoking or replied-to message."""
-        attachments = list(message.attachments)
+    def _attached_images(message: Message) -> list[discord.Attachment]:
+        """Return all image attachments from the invoking or replied-to message."""
+        messages = [message]
+        if message.reference and isinstance(message.reference.resolved, Message):
+            messages.append(message.reference.resolved)
 
-        if (
-            not attachments
-            and message.reference
-            and isinstance(message.reference.resolved, Message)
-        ):
-            attachments = list(message.reference.resolved.attachments)
+        for candidate in messages:
+            images = [
+                attachment
+                for attachment in candidate.attachments
+                if attachment.content_type and attachment.content_type.startswith("image")
+            ]
+            if images:
+                return images
+        return []
 
-        for attachment in attachments:
-            if attachment.content_type and attachment.content_type.startswith("image"):
-                return attachment
-        return None
+    @staticmethod
+    async def _hash_image_attachment(attachment: discord.Attachment) -> tuple[int | None, str | None]:
+        """Hash an image attachment via Rhodium, returning either the hash or an error message."""
+        if attachment.size > MAX_IMAGE_HASH_SIZE:
+            return None, "The image must be 5 MB or smaller."
+
+        try:
+            image_hash = await get_image_hash(attachment.url)
+        except aiohttp.ClientError:
+            log.exception("Unhandled aiohttp exception while getting image hash")
+            return None, "Failed to reach the image hashing service."
+        except RhodiumAPIError as e:
+            log.exception("Rhodium API error: %s", e)
+            return None, "The image hashing service returned an error."
+        except TimeoutError:
+            log.exception("Timed out getting image hash")
+            return None, "Timed out while hashing the image."
+
+        return image_hash, None
+
+    def _format_image_hash_line(
+        self, index: int, filename: str, image_hash: int | None, error: str | None
+    ) -> str:
+        """Format a single image's Rhodium hash result or error for pagination."""
+        header = f"**{index}. {filename}**"
+        if error is not None or image_hash is None:
+            return f"{header}\n:x: {error}"
+
+        image_hash_hex = signed_i64_to_hex(image_hash)
+        uploaded_hash = int(image_hash_hex, 16)
+        closest = self._closest_image_hash_filter(uploaded_hash)
+
+        if closest is None:
+            closest_text = "❔ no denied `image_hash` filters found"
+        else:
+            closest_filter, distance = closest
+            status_emoji = "✅" if distance <= HASH_DISTANCE_THRESHOLD else "🆕"
+            closest_text = (
+                f"{status_emoji} `#{closest_filter.id}` (`{closest_filter.content}`)"
+                f" - {closest_filter.description or '*No description*'}"
+                f" (distance `{distance}`)"
+            )
+
+        return f"{header}\nhex: `{image_hash_hex}`\nclosest known: {closest_text}"
 
     def _closest_image_hash_filter(self, uploaded_hash: int) -> tuple[Filter, int] | None:
         """Return the closest denied image_hash filter and its hamming distance."""
