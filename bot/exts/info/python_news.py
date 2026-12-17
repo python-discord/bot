@@ -46,13 +46,13 @@ class PythonNews(Cog):
 
     async def cog_load(self) -> None:
         """Load all existing seen items from db and create any missing mailing lists."""
-        with sentry_sdk.start_span(description="Fetch mailing lists from site"):
+        with sentry_sdk.start_span(name="Fetch mailing lists from site"):
             response = await self.bot.api_client.get("bot/mailing-lists")
 
         for mailing_list in response:
             self.seen_items[mailing_list["name"]] = set(mailing_list["seen_items"])
 
-        with sentry_sdk.start_span(description="Update site with new mailing lists"):
+        with sentry_sdk.start_span(name="Update site with new mailing lists"):
             for mailing_list in ("pep", *constants.PythonNews.mail_lists):
                 if mailing_list not in self.seen_items:
                     await self.bot.api_client.post("bot/mailing-lists", json={"name": mailing_list})

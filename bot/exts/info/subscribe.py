@@ -160,7 +160,7 @@ class Subscribe(commands.Cog):
         await self.bot.wait_until_guild_available()
         self.guild = self.bot.get_guild(constants.Guild.id)
 
-        with sentry_sdk.start_span(description="Prepare assignable roles"):
+        with sentry_sdk.start_span(name="Prepare assignable roles"):
             for role in ASSIGNABLE_ROLES:
                 discord_role = self.guild.get_role(role.role_id)
                 if discord_role is None:
@@ -175,11 +175,11 @@ class Subscribe(commands.Cog):
             # Sort by role name
             self.assignable_roles.sort(key=operator.attrgetter("name"))
 
-        with sentry_sdk.start_span(description="Fetch/create the self assignable roles message"):
+        with sentry_sdk.start_span(name="Fetch/create the self assignable roles message"):
             placeholder_message_view_tuple = await self._fetch_or_create_self_assignable_roles_message()
             self_assignable_roles_message, self_assignable_roles_view = placeholder_message_view_tuple
 
-        with sentry_sdk.start_span(description="Attach self assignable role persistent view"):
+        with sentry_sdk.start_span(name="Attach self assignable role persistent view"):
             self._attach_persistent_roles_view(self_assignable_roles_message, self_assignable_roles_view)
 
     @commands.cooldown(1, 10, commands.BucketType.member)

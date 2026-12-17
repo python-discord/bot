@@ -8,7 +8,7 @@ from types import TracebackType
 from typing import Any, Final, cast
 
 import dotenv
-from httpx import Client, HTTPStatusError, Response
+from httpx2 import Client, HTTPStatusError, Response
 
 log = logging.getLogger("botstrap")  # Note this instance will not have the .trace level
 
@@ -36,7 +36,7 @@ from bot.constants import (  # noqa: E402
 )
 
 # Silence noisy loggers
-logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpx2").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 

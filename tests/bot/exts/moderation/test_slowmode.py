@@ -104,12 +104,12 @@ class SlowmodeTests(RedisTestCase):
         mock_datetime.now.return_value = fixed_datetime
 
         test_cases = (
-            ("python-general", 6, 6000, f"{Emojis.check_mark} The slowmode delay for #python-general is now 6 seconds "
-             "and will revert to 0 seconds <t:1748871600:R>."),
-            ("mod-spam", 5, 600, f"{Emojis.check_mark} The slowmode delay for #mod-spam is now 5 seconds and will "
-             "revert to 0 seconds <t:1748866200:R>."),
-            ("changelog", 12, 7200, f"{Emojis.check_mark} The slowmode delay for #changelog is now 12 seconds and will "
-             "revert to 0 seconds <t:1748872800:R>.")
+            ("python-general", 6, 6000, (f"{Emojis.check_mark} The slowmode delay for #python-general is now 6 seconds "
+             "and will revert to 0 seconds <t:1748871600:R>.")),
+            ("mod-spam", 5, 600, (f"{Emojis.check_mark} The slowmode delay for #mod-spam is now 5 seconds and will "
+             "revert to 0 seconds <t:1748866200:R>.")),
+            ("changelog", 12, 7200, (f"{Emojis.check_mark} The slowmode delay for #changelog is now 12 seconds and "
+             "will revert to 0 seconds <t:1748872800:R>."))
         )
         for channel_name, seconds, expiry, result_msg in test_cases:
             with self.subTest(

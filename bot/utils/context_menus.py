@@ -113,7 +113,7 @@ async def context_menu_error_handler(interaction: discord.Interaction, error: ap
 
     command_name = interaction.command.name if interaction.command else None
     with new_scope() as scope:
-        scope.user = {"id": interaction.user.id, "username": str(interaction.user)}
+        scope.set_user({"id": interaction.user.id, "username": str(interaction.user)})
         scope.set_tag("command", command_name)
         scope.set_extra("interaction_data", interaction.data)
 

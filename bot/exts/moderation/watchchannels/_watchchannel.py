@@ -81,7 +81,7 @@ class WatchChannel(metaclass=CogABCMeta):
         if self._consume_task.done():
             exc = self._consume_task.exception()
             if exc:
-                self.log.exception(
+                self.log.error(
                     "The message queue consume task has failed with:",
                     exc_info=exc
                 )

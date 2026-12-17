@@ -56,7 +56,7 @@ class Metabase(Cog):
             # User credentials are invalid, or the refresh failed.
             # Delete the expiry time, to force a refresh on next startup.
             await self.session_info.delete("session_expiry")
-            log.exception("Session token is invalid or refresh failed.")
+            log.error("Session token is invalid or refresh failed.", exc_info=error.original)
             await ctx.send(f":x: {ctx.author.mention} Session token is invalid or refresh failed.")
         error.handled = True
 
