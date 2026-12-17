@@ -52,6 +52,9 @@ async def main() -> None:
     intents.webhooks = False
     intents.integrations = False
 
+    # The bot doesn't use voice, so the missing PyNaCl warning is just noise.
+    discord.VoiceClient.warn_nacl = False
+
     async with aiohttp.ClientSession() as session:
         bot.instance = Bot(
             guild_id=constants.Guild.id,
