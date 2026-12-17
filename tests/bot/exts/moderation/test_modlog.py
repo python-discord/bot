@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import MagicMock, patch
 
 import discord
 
@@ -29,3 +30,11 @@ class ModLogTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             embed.description, ("foo bar" * 3000)[:4093] + "..."
         )
+
+    @patch("bot.exts.moderation.modlog.get_or_fetch_channel")
+    async def test_raw_edit_in_ignored_channel_skips_fetch(self, get_or_fetch_channel):
+        """Edits in ignored channels should return before making any API calls."""
+        event = MagicMock(guild_id=1, channel_id=2)
+        with patch.object(self.cog, "is_channel_ignored", return_value=True):
+            await self.cog.on_raw_message_edit(event)
+        get_or_fetch_channel.assert_not_called()

@@ -708,8 +708,12 @@ class ModLog(Cog, name="ModLog"):
             return  # ignore DM edits
 
         await self.bot.wait_until_guild_available()
+        # Check before fetching, so edits in ignored channels (such as the bot's own log embeds) cost no API calls.
+        if self.is_channel_ignored(event.channel_id):
+            return
+
         try:
-            channel = await get_or_fetch_channel(self.bot, int(event.data["channel_id"]))
+            channel = await get_or_fetch_channel(self.bot, event.channel_id)
             message = await channel.fetch_message(event.message_id)
         except discord.NotFound:  # Channel/message was deleted before we got the event
             return
