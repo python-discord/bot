@@ -11,6 +11,7 @@ from discord.abc import GuildChannel
 from discord.ext.commands import Cog
 from discord.utils import escape_markdown, format_dt, snowflake_time
 from pydis_core.utils.channel import get_or_fetch_channel
+from pydis_core.utils.scheduling import Scheduler
 
 from bot.bot import Bot
 from bot.constants import Channels, Colours, Emojis, Event, Guild as GuildConstant, Icons, Roles
@@ -27,6 +28,10 @@ CHANNEL_CHANGES_UNSUPPORTED = ("permissions",)
 CHANNEL_CHANGES_SUPPRESSED = ("_overwrites", "position")
 ROLE_CHANGES_UNSUPPORTED = ("colour", "permissions")
 
+# Uncached deletions in a channel are collected for this long and logged as one entry,
+# since Discord deleting a removed account's history fires one event per message.
+UNCACHED_DELETE_BATCH_SECONDS = 30
+
 VOICE_STATE_ATTRIBUTES = {
     "channel.name": "Channel",
     "self_stream": "Streaming",
@@ -42,6 +47,13 @@ class ModLog(Cog, name="ModLog"):
         self._ignored = {event: [] for event in Event}
 
         self._cached_edits = []
+
+        self._uncached_deletes: dict[int, list[int]] = {}
+        self._uncached_delete_scheduler = Scheduler(self.__class__.__name__)
+
+    async def cog_unload(self) -> None:
+        """Cancel pending uncached deletion logs."""
+        self._uncached_delete_scheduler.cancel_all()
 
     def ignore(self, event: Event, *items: int) -> None:
         """Add event to ignored events to suppress log emission."""
@@ -575,7 +587,7 @@ class ModLog(Cog, name="ModLog"):
 
     async def log_uncached_deleted_message(self, event: discord.RawMessageDeleteEvent) -> None:
         """
-        Log the message's details to message change log.
+        Queue the message to be logged to message change log.
 
         This is called when a message absent from the cache is deleted.
         Hence, the message contents aren't logged.
@@ -588,30 +600,49 @@ class ModLog(Cog, name="ModLog"):
             self._ignored[Event.message_delete].remove(event.message_id)
             return
 
-        channel = self.bot.get_channel(event.channel_id)
+        if event.channel_id not in self._uncached_deletes:
+            self._uncached_deletes[event.channel_id] = []
+            # Keyed by the first message too, since the previous batch's task may still be sending.
+            self._uncached_delete_scheduler.schedule_later(
+                UNCACHED_DELETE_BATCH_SECONDS,
+                (event.channel_id, event.message_id),
+                self._send_uncached_deletes(event.channel_id),
+            )
+        self._uncached_deletes[event.channel_id].append(event.message_id)
 
-        if channel.category:
+    async def _send_uncached_deletes(self, channel_id: int) -> None:
+        """Log all queued uncached deletions in the channel as a single entry."""
+        message_ids = self._uncached_deletes.pop(channel_id)
+        channel = self.bot.get_channel(channel_id)
+        channel_name = f"{channel.category}/#{channel.name}" if channel.category else f"#{channel.name}"
+
+        if len(message_ids) == 1:
+            title = "Message deleted"
             response = (
-                f"**Channel:** {channel.category}/#{channel.name} (`{channel.id}`)\n"
-                f"**Message ID:** `{event.message_id}`\n"
-                f"**Sent at:** {format_dt(snowflake_time(event.message_id))}\n"
+                f"**Channel:** {channel_name} (`{channel.id}`)\n"
+                f"**Message ID:** `{message_ids[0]}`\n"
+                f"**Sent at:** {format_dt(snowflake_time(message_ids[0]))}\n"
                 "\n"
                 "This message was not cached, so the message content cannot be displayed."
             )
         else:
+            title = f"{len(message_ids)} messages deleted"
+            id_lines = "\n".join(
+                f"`{message_id}` sent {format_dt(snowflake_time(message_id))}" for message_id in message_ids
+            )
             response = (
-                f"**Channel:** #{channel.name} (`{channel.id}`)\n"
-                f"**Message ID:** `{event.message_id}`\n"
-                f"**Sent at:** {format_dt(snowflake_time(event.message_id))}\n"
+                f"**Channel:** {channel_name} (`{channel.id}`)\n"
                 "\n"
-                "This message was not cached, so the message content cannot be displayed."
+                "These messages were not cached, so their content cannot be displayed.\n"
+                "\n"
+                f"{id_lines}"
             )
 
         await send_log_message(
             self.bot,
             Icons.message_delete,
             Colours.soft_red,
-            "Message deleted",
+            title,
             response,
             channel_id=Channels.message_log
         )
