@@ -5,7 +5,7 @@ authors = [
 license = {text = "MIT"}
 requires-python = "==3.14.*"
 dependencies = [
-    "pydis-core[all]==11.8.0",
+    "pydis-core[all]==12.0.1",
     "aiohttp==3.14.5",
     "arrow==1.4.0",
     "beautifulsoup4==4.15.0",
