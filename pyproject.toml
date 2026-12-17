@@ -36,7 +36,7 @@ required-version = ">=0.9.7"
 [dependency-groups]
 dev = [
     "coverage==7.18.0",
-    "httpx==0.29.0",
+    "httpx2==2.18.1",
     "pre-commit==4.7.0",
     "pytest==8.4.2",
     "pytest-cov==7.1.0",
