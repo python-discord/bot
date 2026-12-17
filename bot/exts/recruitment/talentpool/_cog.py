@@ -569,10 +569,10 @@ class TalentPool(Cog, name="Talentpool"):
             await interaction.followup.send(message, ephemeral=True)
 
         with new_scope() as scope:
-            scope.user = {
+            scope.set_user({
                 "id": interaction.user.id,
                 "username": str(interaction.user)
-            }
+            })
 
             scope.set_tag("command", interaction.command.name)
             scope.set_extra("interaction_data", interaction.data)

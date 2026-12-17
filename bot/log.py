@@ -37,8 +37,9 @@ def setup() -> None:
 def setup_sentry() -> None:
     """Set up the Sentry logging integrations."""
     sentry_logging = LoggingIntegration(
-        level=logging.DEBUG,
-        event_level=logging.WARNING
+        breadcrumb_level=logging.DEBUG,
+        event_level=logging.WARNING,
+        level=None,
     )
 
     sentry_sdk.init(
@@ -49,7 +50,7 @@ def setup_sentry() -> None:
             AsyncioIntegration(),
         ],
         release=f"bot@{constants.GIT_SHA}",
-        enable_tracing=True,
+        traces_sample_rate=1.0,
     )
 
 

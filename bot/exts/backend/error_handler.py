@@ -484,10 +484,10 @@ class ErrorHandler(Cog):
         ctx.bot.stats.incr("errors.unexpected")
 
         with new_scope() as scope:
-            scope.user = {
+            scope.set_user({
                 "id": ctx.author.id,
                 "username": str(ctx.author)
-            }
+            })
 
             scope.set_tag("command", ctx.command.qualified_name)
             if ctx.interaction:

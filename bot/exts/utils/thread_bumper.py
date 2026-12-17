@@ -70,10 +70,10 @@ class ThreadBumper(commands.Cog):
         await self.bot.wait_until_guild_available()
 
         threads_to_maybe_bump = []
-        with sentry_sdk.start_span(description="Fetch threads to bump from site"):
+        with sentry_sdk.start_span(name="Fetch threads to bump from site"):
             bumped_threads_from_site = await self.bot.api_client.get(THREAD_BUMP_ENDPOINT)
 
-        with sentry_sdk.start_span(description="Sync bumped threads in site with current guild state"):
+        with sentry_sdk.start_span(name="Sync bumped threads in site with current guild state"):
             for thread_id in bumped_threads_from_site:
                 try:
                     thread = await get_or_fetch_channel(self.bot, thread_id)
@@ -89,7 +89,7 @@ class ThreadBumper(commands.Cog):
                 if thread.archived:
                     threads_to_maybe_bump.append(thread)
 
-        with sentry_sdk.start_span(description="Unarchive threads that should be bumped"):
+        with sentry_sdk.start_span(name="Unarchive threads that should be bumped"):
             if threads_to_maybe_bump:
                 await self.unarchive_threads_not_manually_archived(threads_to_maybe_bump)
 

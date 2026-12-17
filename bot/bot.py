@@ -9,7 +9,7 @@ from discord.ext.commands import Context
 from discord.ext.commands.view import StringView
 from pydis_core import BotBase
 from pydis_core.utils.error_handling import handle_forbidden_from_block
-from sentry_sdk import new_scope, start_transaction
+from sentry_sdk import new_scope, start_span
 
 from bot import constants, exts
 from bot.log import get_logger
@@ -51,7 +51,7 @@ class Bot(BotBase):
     async def load_extension(self, name: str, *args, **kwargs) -> None:
         """Extend D.py's load_extension function to also record sentry performance stats."""
         try:
-            with start_transaction(op="cog-load", name=name):
+            with start_span(name=name, attributes={"sentry.op": "cog-load"}):
                 await super().load_extension(name, *args, **kwargs)
         finally:
             self._finished_extensions.add(name)
@@ -160,4 +160,4 @@ class Bot(BotBase):
             scope.set_extra("args", args)
             scope.set_extra("kwargs", kwargs)
 
-            log.exception("Unhandled exception in %s.", event)
+            log.error("Unhandled exception in %s.", event, exc_info=e_val)
